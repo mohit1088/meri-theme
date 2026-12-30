@@ -67,8 +67,15 @@ jobs:
               {0xFF000000, 0xFF151522, 0xFF00E5FF}};
             final int[] CLAY = {0xFFB9A0E8, 0xFFF7A1B5, 0xFFA9D99B, 0xFFF9D06B};
             int theme;
+            List<ResolveInfo> apps;
+            final Map<String, android.graphics.drawable.Drawable> icons = new HashMap<>();
 
-            protected void onResume() { super.onResume(); draw(); }
+            int count = -1;
+            protected void onResume() {
+              super.onResume();
+              int c = getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).size();
+              if (c != count) { count = c; icons.clear(); draw(); }
+            }
             public void onBackPressed() {}
 
             int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
@@ -91,7 +98,7 @@ jobs:
 
             void draw() {
               final SharedPreferences p = getSharedPreferences("p", 0);
-              theme = p.getInt("t", 0);
+              theme = p.getInt("t", 1);
               LinearLayout root = new LinearLayout(this);
               root.setOrientation(LinearLayout.VERTICAL);
               root.setBackgroundColor(T[theme][0]);
@@ -110,6 +117,13 @@ jobs:
               clock.setBackground(round(T[theme][1]));
               clock.setElevation(dp(6));
               root.addView(clock);
+              TextView hello = text("Aapka din achha ho \u2665", 18);
+              hello.setPadding(0, dp(14), 0, dp(14));
+              hello.setBackground(round(theme == 1 ? CLAY[1] : T[theme][1]));
+              hello.setElevation(dp(6));
+              LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-1, -2);
+              gap.topMargin = dp(14);
+              root.addView(hello, gap);
 
               TextView change = text("Theme badlo", 16);
               change.setPadding(0, dp(16), 0, dp(16));
@@ -117,12 +131,13 @@ jobs:
               root.addView(change);
 
               Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-              final List<ResolveInfo> apps = getPackageManager().queryIntentActivities(i, 0);
+              apps = getPackageManager().queryIntentActivities(i, 0);
               apps.removeIf(a -> a.activityInfo.packageName.equals(getPackageName()));
               apps.sort(new ResolveInfo.DisplayNameComparator(getPackageManager()));
 
               GridView grid = new GridView(this);
               grid.setNumColumns(4);
+              grid.setClipToPadding(false);
               grid.setVerticalSpacing(dp(18));
               grid.setAdapter(new BaseAdapter() {
                 public int getCount() { return apps.size(); }
@@ -134,21 +149,24 @@ jobs:
                   cell.setOrientation(LinearLayout.VERTICAL);
                   cell.setGravity(Gravity.CENTER);
                   ImageView icon = new ImageView(MainActivity.this);
-                  icon.setImageDrawable(a.loadIcon(getPackageManager()));
+                  icon.setImageDrawable(icons.computeIfAbsent(a.activityInfo.name, k -> a.loadIcon(getPackageManager())));
                   icon.setPadding(dp(11), dp(11), dp(11), dp(11));
                   icon.setBackground(round(theme == 1 ? CLAY[n % 4] : T[theme][1]));
                   cell.addView(icon, dp(66), dp(66));
                   TextView name = text(a.loadLabel(getPackageManager()).toString(), 12);
                   name.setSingleLine();
+                  icon.setElevation(dp(5));
+                  cell.setPadding(0, dp(4), 0, dp(4));
                   cell.addView(name);
                   return cell;
                 }
               });
               grid.setOnItemClickListener((g, v, n, id) -> {
                 ResolveInfo a = apps.get(n);
-                startActivity(new Intent(i)
+                try { startActivity(new Intent(i)
                   .setClassName(a.activityInfo.packageName, a.activityInfo.name)
-                  .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                  .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+                catch (Exception e) { Toast.makeText(this, "Yeh app nahi khula", Toast.LENGTH_SHORT).show(); }
               });
               root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
               setContentView(root);
